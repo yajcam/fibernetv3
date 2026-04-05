@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FiberNOC — Leyte Province Master Controller</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f0f2f5;
+  --surface: #ffffff;
+  --surface2: #f8fafc;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --text2: #475569;
+  --text3: #94a3b8;
+  --accent: #0ea5e9;
+  --accent2: #0284c7;
+  --green: #10b981;
+  --yellow: #f59e0b;
+  --red: #ef4444;
+  --purple: #8b5cf6;
+  --orange: #f97316;
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Syne', sans-serif;
+  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.06);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,.10);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── AUTH ── */
+#auth-screen {
+  position: fixed; inset: 0; z-index: 9999;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0284c7 100%);
+  display: flex; align-items: center; justify-content: center;
+}
+.auth-card {
+  background: rgba(255,255,255,.06);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 20px;
+  padding: 48px 56px;
+  width: 420px;
+  text-align: center;
+  box-shadow: 0 32px 64px rgba(0,0,0,.4);
+}
+.auth-logo {
+  font-family: var(--sans); font-size: 13px; font-weight: 700;
+  letter-spacing: .3em; text-transform: uppercase;
+  color: var(--accent); margin-bottom: 8px;
+}
+.auth-title {
+  font-size: 26px; font-weight: 800; color: #fff; margin-bottom: 6px;
+}
+.auth-sub { font-size: 13px; color: rgba(255,255,255,.5); margin-bottom: 36px; }
+.auth-input {
+  width: 100%; background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.15); border-radius: 10px;
+  padding: 13px 16px; color: #fff; font-family: var(--mono); font-size: 14px;
+  margin-bottom: 14px; outline: none; transition: border .2s;
+}
+.auth-input::placeholder { color: rgba(255,255,255,.35); }
+.auth-input:focus { border-color: var(--accent); }
+.auth-btn {
+  width: 100%; padding: 14px; border-radius: 10px; border: none;
+  background: var(--accent); color: #fff;
+  font-family: var(--sans); font-size: 15px; font-weight: 700;
+  cursor: pointer; transition: all .2s; position: relative; overflow: hidden;
+}
+.auth-btn:hover { background: var(--accent2); transform: translateY(-1px); }
+.auth-btn:active { transform: none; }
+.auth-err { color: #f87171; font-size: 12px; margin-top: 10px; min-height: 18px; }
+.auth-loader {
+  display: inline-block; width: 18px; height: 18px;
+  border: 2px solid rgba(255,255,255,.3); border-top-color: #fff;
+  border-radius: 50%; animation: spin .6s linear infinite;
+  vertical-align: middle; margin-right: 8px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── LAYOUT ── */
+#app { display: none; height: 100vh; overflow: hidden; }
+#app.visible { display: flex; }
+
+.sidebar {
+  width: 230px; min-width: 230px; background: var(--text);
+  display: flex; flex-direction: column; height: 100vh; position: relative; z-index: 100;
+}
+.sidebar-logo {
+  padding: 22px 20px 18px;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+.logo-tag { font-size: 10px; font-weight: 700; letter-spacing: .3em; color: var(--accent); }
+.logo-name { font-size: 19px; font-weight: 800; color: #fff; line-height: 1.1; }
+.logo-sub { font-size: 10px; color: rgba(255,255,255,.35); margin-top: 2px; }
+
+.sidebar-nav { flex: 1; padding: 12px 0; overflow-y: auto; }
+.nav-section { font-size: 9px; font-weight: 700; letter-spacing: .2em; color: rgba(255,255,255,.25); padding: 12px 20px 4px; text-transform: uppercase; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 20px; cursor: pointer; transition: all .15s;
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,.55);
+  border-left: 3px solid transparent;
+}
+.nav-item:hover { background: rgba(255,255,255,.06); color: rgba(255,255,255,.9); }
+.nav-item.active { background: rgba(14,165,233,.15); color: var(--accent); border-left-color: var(--accent); }
+.nav-item .icon { font-size: 16px; width: 18px; text-align: center; }
+.nav-badge {
+  margin-left: auto; background: var(--red); color: #fff;
+  font-size: 9px; font-weight: 700; border-radius: 10px;
+  padding: 2px 6px; min-width: 18px; text-align: center;
+}
+
+.sidebar-bottom {
+  padding: 16px 20px;
+  border-top: 1px solid rgba(255,255,255,.08);
+}
+.sim-status {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; font-weight: 600; color: rgba(255,255,255,.6);
+  margin-bottom: 10px;
+}
+.sim-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse-green 2s infinite; }
+@keyframes pulse-green { 0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.5)} 50%{box-shadow:0 0 0 6px rgba(16,185,129,0)} }
+.sim-dot.paused { background: var(--yellow); animation: none; }
+.sim-dot.stopped { background: var(--red); animation: none; }
+
+.logout-btn {
+  width: 100%; padding: 8px; border-radius: 8px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
+  color: rgba(255,255,255,.5); font-family: var(--sans); font-size: 12px;
+  font-weight: 600; cursor: pointer; transition: all .2s;
+}
+.logout-btn:hover { background: rgba(239,68,68,.2); color: #f87171; border-color: rgba(239,68,68,.3); }
+
+/* ── MAIN ── */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+
+.topbar {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 0 24px; height: 56px; display: flex; align-items: center; gap: 16px;
+  position: sticky; top: 0; z-index: 50;
+}
+.topbar-title { font-size: 16px; font-weight: 700; color: var(--text); flex: 1; }
+.topbar-clock { font-family: var(--mono); font-size: 13px; color: var(--text2); }
+.topbar-btns { display: flex; gap: 8px; }
+.ctrl-btn {
+  padding: 7px 14px; border-radius: 8px; border: none;
+  font-family: var(--sans); font-size: 12px; font-weight: 700; cursor: pointer; transition: all .2s;
+}
+.ctrl-btn.start { background: var(--green); color: #fff; }
+.ctrl-btn.pause { background: var(--yellow); color: #fff; }
+.ctrl-btn.rand { background: var(--purple); color: #fff; }
+.ctrl-btn.typhoon { background: var(--red); color: #fff; animation: typhoon-pulse 1s infinite; }
+@keyframes typhoon-pulse { 0%,100%{opacity:1} 50%{opacity:.7} }
+.ctrl-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+.search-wrap { position: relative; }
+.search-input {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 12px 7px 32px; font-family: var(--mono); font-size: 12px;
+  color: var(--text); outline: none; width: 200px; transition: all .2s;
+}
+.search-input:focus { border-color: var(--accent); width: 260px; }
+.search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text3); font-size: 13px; }
+
+/* ── CONTENT ── */
+.content { flex: 1; overflow-y: auto; padding: 20px 24px; }
+
+/* ── TAB VIEWS ── */
+.tab-view { display: none; }
+.tab-view.active { display: block; }
+
+/* ── STAT CARDS ── */
+.stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+.stat-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 16px 18px; box-shadow: var(--shadow); position: relative; overflow: hidden;
+}
+.stat-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+}
+.stat-card.blue::before { background: var(--accent); }
+.stat-card.green::before { background: var(--green); }
+.stat-card.yellow::before { background: var(--yellow); }
+.stat-card.red::before { background: var(--red); }
+.stat-card.purple::before { background: var(--purple); }
+.stat-label { font-size: 10px; font-weight: 700; letter-spacing: .1em; color: var(--text3); text-transform: uppercase; margin-bottom: 8px; }
+.stat-value { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--text); }
+.stat-sub { font-size: 10px; color: var(--text3); margin-top: 4px; }
+.stat-trend { font-size: 10px; font-weight: 700; }
+.stat-trend.up { color: var(--green); }
+.stat-trend.down { color: var(--red); }
+
+/* ── CHARTS ROW ── */
+.charts-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+.chart-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 16px 18px; box-shadow: var(--shadow);
+}
+.chart-title { font-size: 12px; font-weight: 700; color: var(--text2); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+canvas { width: 100% !important; }
+
+/* ── MUNICIPALITY TABLE ── */
+.muni-table-wrap {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow); overflow: hidden; margin-bottom: 20px;
+}
+.table-header {
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.table-title { font-size: 13px; font-weight: 700; color: var(--text); }
+.table-meta { font-size: 11px; color: var(--text3); }
+.muni-table { width: 100%; border-collapse: collapse; }
+.muni-table th {
+  font-size: 10px; font-weight: 700; letter-spacing: .05em; color: var(--text3);
+  text-transform: uppercase; padding: 10px 18px; text-align: left;
+  background: var(--surface2); border-bottom: 1px solid var(--border);
+}
+.muni-table td { padding: 11px 18px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.muni-table tr:last-child td { border-bottom: none; }
+.muni-table tr:hover td { background: var(--bg); }
+.muni-name { font-weight: 700; color: var(--text); }
+.muni-code { font-size: 10px; color: var(--text3); font-family: var(--mono); }
+.bandwidth-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+.bandwidth-fill { height: 100%; border-radius: 3px; transition: width .5s ease; }
+.status-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 20px;
+}
+.status-badge.normal { background: rgba(16,185,129,.12); color: var(--green); }
+.status-badge.warning { background: rgba(245,158,11,.12); color: var(--yellow); }
+.status-badge.critical { background: rgba(239,68,68,.12); color: var(--red); animation: badge-blink .8s infinite; }
+.status-badge.offline { background: rgba(100,116,139,.12); color: var(--text3); }
+@keyframes badge-blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* ── ALERTS ── */
+.alerts-panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow); overflow: hidden; height: 280px; display: flex; flex-direction: column;
+}
+.alerts-header { padding: 12px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.alerts-title { font-size: 12px; font-weight: 700; }
+.alerts-count { background: var(--red); color: #fff; font-size: 9px; font-weight: 700; border-radius: 10px; padding: 2px 6px; }
+.alerts-list { flex: 1; overflow-y: auto; padding: 8px 0; }
+.alert-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 11px;
+  animation: slideIn .3s ease;
+}
+@keyframes slideIn { from { transform: translateX(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
+.alert-item:last-child { border-bottom: none; }
+.alert-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+.alert-body { flex: 1; }
+.alert-msg { color: var(--text); font-weight: 600; }
+.alert-time { color: var(--text3); font-family: var(--mono); font-size: 10px; }
+.alert-item.error .alert-msg { color: var(--red); }
+.alert-item.warning .alert-msg { color: var(--yellow); }
+.alert-item.info .alert-msg { color: var(--accent); }
+.alert-item.success .alert-msg { color: var(--green); }
+
+/* ── TWO-COL ── */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+
+/* ── ERROR PANEL ── */
+.error-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow); overflow: hidden;
+}
+.error-header { padding: 13px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.error-list { padding: 8px 0; max-height: 300px; overflow-y: auto; }
+.error-item { padding: 10px 18px; border-bottom: 1px solid var(--border); }
+.error-item:last-child { border-bottom: none; }
+.error-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.error-name { font-size: 12px; font-weight: 700; }
+.error-stage-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.error-stage-fill { height: 100%; border-radius: 2px; transition: width .5s; }
+.stage-labels { display: flex; justify-content: space-between; font-size: 9px; color: var(--text3); margin-top: 4px; font-family: var(--mono); }
+
+/* ── BILLING ── */
+.billing-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.billing-row:last-child { border-bottom: none; }
+.billing-name { font-size: 12px; font-weight: 700; flex: 1; }
+.billing-plan { font-size: 10px; color: var(--text3); }
+.billing-usage { font-family: var(--mono); font-size: 11px; color: var(--text2); }
+.billing-bal { font-family: var(--mono); font-size: 12px; font-weight: 700; }
+.billing-bal.overdue { color: var(--red); }
+.billing-bal.ok { color: var(--green); }
+
+/* ── HEATMAP ── */
+#heatmap-canvas { width: 100%; height: 320px; border-radius: 10px; background: #0f172a; }
+
+/* ── CONTROL PANEL ── */
+.control-section { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 18px; margin-bottom: 14px; }
+.control-title { font-size: 13px; font-weight: 700; margin-bottom: 14px; }
+.control-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.control-item label { font-size: 10px; font-weight: 700; color: var(--text3); text-transform: uppercase; display: block; margin-bottom: 6px; }
+.control-input {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  font-family: var(--mono); font-size: 12px; color: var(--text); background: var(--bg);
+  outline: none; transition: border .2s;
+}
+.control-input:focus { border-color: var(--accent); }
+.action-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.action-btn {
+  padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border);
+  font-family: var(--sans); font-size: 11px; font-weight: 700; cursor: pointer; transition: all .2s;
+  background: var(--surface);
+}
+.action-btn.danger { border-color: var(--red); color: var(--red); }
+.action-btn.danger:hover { background: var(--red); color: #fff; }
+.action-btn.success { border-color: var(--green); color: var(--green); }
+.action-btn.success:hover { background: var(--green); color: #fff; }
+.action-btn.info { border-color: var(--accent); color: var(--accent); }
+.action-btn.info:hover { background: var(--accent); color: #fff; }
+select.control-input { cursor: pointer; }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── MINI CHART ── */
+.sparkline { display: flex; align-items: flex-end; gap: 2px; height: 40px; }
+.spark-bar { flex: 1; border-radius: 2px 2px 0 0; transition: height .4s ease; min-width: 3px; }
+
+/* ── LIVE INDICATOR ── */
+.live-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 9px; font-weight: 700; letter-spacing: .08em;
+  color: var(--green); background: rgba(16,185,129,.1);
+  padding: 3px 8px; border-radius: 20px; text-transform: uppercase;
+}
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse-green 1.5s infinite; }
+
+/* ── USERS VIEW ── */
+.users-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.user-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px; box-shadow: var(--shadow); transition: all .2s;
+}
+.user-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+.user-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.user-avatar {
+  width: 36px; height: 36px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), var(--purple));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; color: #fff; font-weight: 700; flex-shrink: 0;
+}
+.user-name { font-size: 12px; font-weight: 700; }
+.user-loc { font-size: 10px; color: var(--text3); }
+.user-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.user-metric { background: var(--bg); border-radius: 8px; padding: 6px 8px; }
+.user-metric-label { font-size: 9px; font-weight: 700; color: var(--text3); text-transform: uppercase; }
+.user-metric-val { font-family: var(--mono); font-size: 13px; font-weight: 700; color: var(--text); }
+.usage-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 3px; }
+.usage-fill { height: 100%; border-radius: 2px; background: var(--accent); transition: width .6s; }
+
+/* ── TYPHOON MODE ── */
+.typhoon-banner {
+  background: var(--red); color: #fff; text-align: center; padding: 10px;
+  font-weight: 700; font-size: 13px; letter-spacing: .05em;
+  animation: typhoon-pulse 1s infinite; display: none;
+}
+.typhoon-banner.visible { display: block; }
+
+/* ── TOOLTIP ── */
+.tooltip-wrap { position: relative; display: inline-block; }
+.tooltip {
+  position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%);
+  background: var(--text); color: #fff; font-size: 10px; padding: 4px 8px; border-radius: 5px;
+  white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s;
+}
+.tooltip-wrap:hover .tooltip { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- AUTH -->
+<div id="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo">FiberNOC · Leyte ISP</div>
+    <div class="auth-title">Master Controller</div>
+    <div class="auth-sub">Network Operations Center — Leyte Province</div>
+    <input class="auth-input" id="auth-user" type="text" placeholder="Username" autocomplete="off">
+    <input class="auth-input" id="auth-pass" type="password" placeholder="Password" autocomplete="off">
+    <button class="auth-btn" id="auth-btn" onclick="doLogin()">Sign In to NOC</button>
+    <div class="auth-err" id="auth-err"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-tag">FiberNOC</div>
+      <div class="logo-name">Leyte<br>Province</div>
+      <div class="logo-sub">ISP Master Controller v4.2</div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">Operations</div>
+      <div class="nav-item active" onclick="switchTab('dashboard')"><span class="icon">📊</span> Dashboard</div>
+      <div class="nav-item" onclick="switchTab('network')"><span class="icon">🌐</span> Network Map <span class="nav-badge" id="badge-net">0</span></div>
+      <div class="nav-item" onclick="switchTab('users')"><span class="icon">👥</span> Live Users</div>
+      <div class="nav-section">Monitoring</div>
+      <div class="nav-item" onclick="switchTab('errors')"><span class="icon">⚠️</span> Error Center <span class="nav-badge" id="badge-err">0</span></div>
+      <div class="nav-item" onclick="switchTab('alerts')"><span class="icon">🔔</span> Alert Log</div>
+      <div class="nav-section">Management</div>
+      <div class="nav-item" onclick="switchTab('billing')"><span class="icon">💳</span> Billing</div>
+      <div class="nav-item" onclick="switchTab('control')"><span class="icon">⚡</span> Admin Control</div>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="sim-status"><div class="sim-dot" id="sim-dot"></div> <span id="sim-label">Simulation LIVE</span></div>
+      <button class="logout-btn" onclick="doLogout()">⏻ Logout</button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <!-- TYPHOON BANNER -->
+    <div class="typhoon-banner" id="typhoon-banner">🌀 TYPHOON MODE ACTIVE — Severe network disruption across Leyte Province</div>
+
+    <!-- TOPBAR -->
+    <div class="topbar">
+      <div class="topbar-title" id="tab-title">Dashboard — Overview</div>
+      <span class="live-badge"><span class="live-dot"></span> LIVE</span>
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input class="search-input" id="search-box" type="text" placeholder="Search municipalities..." oninput="filterTable(this.value)">
+      </div>
+      <div class="topbar-btns">
+        <button class="ctrl-btn start" id="btn-start" onclick="startSim()">▶ START</button>
+        <button class="ctrl-btn pause" id="btn-pause" onclick="pauseSim()">⏸ PAUSE</button>
+        <button class="ctrl-btn rand" onclick="fullRandomize()">🎲 RANDOMIZE</button>
+        <button class="ctrl-btn typhoon" id="btn-typhoon" onclick="toggleTyphoon()">🌀 TYPHOON</button>
+      </div>
+      <div class="topbar-clock" id="clock">--:--:--</div>
+    </div>
+
+    <!-- CONTENT -->
+    <div class="content">
+
+      <!-- DASHBOARD TAB -->
+      <div class="tab-view active" id="tab-dashboard">
+        <div class="stat-grid">
+          <div class="stat-card blue">
+            <div class="stat-label">Total Users</div>
+            <div class="stat-value" id="s-users">524,381</div>
+            <div class="stat-sub">Across <strong>38</strong> municipalities</div>
+          </div>
+          <div class="stat-card green">
+            <div class="stat-label">Active Connections</div>
+            <div class="stat-value" id="s-active">489,204</div>
+            <div class="stat-sub stat-trend up" id="s-active-trend">↑ 93.3% online</div>
+          </div>
+          <div class="stat-card purple">
+            <div class="stat-label">Total Bandwidth</div>
+            <div class="stat-value" id="s-bw">3.24 Tbps</div>
+            <div class="stat-sub">Peak capacity: 8 Tbps</div>
+          </div>
+          <div class="stat-card yellow">
+            <div class="stat-label">Active Errors</div>
+            <div class="stat-value" id="s-errors">7</div>
+            <div class="stat-sub stat-trend down" id="s-err-trend">↑ 2 new this hour</div>
+          </div>
+          <div class="stat-card green">
+            <div class="stat-label">Revenue Today</div>
+            <div class="stat-value" id="s-rev">₱1.84M</div>
+            <div class="stat-sub stat-trend up">↑ +₱12,440 vs yesterday</div>
+          </div>
+        </div>
+
+        <div class="charts-row">
+          <div class="chart-card">
+            <div class="chart-title">📈 Live Bandwidth Usage (Tbps) <span class="live-badge"><span class="live-dot"></span>LIVE</span></div>
+            <canvas id="bw-chart" height="90"></canvas>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">👥 User Activity Wave</div>
+            <canvas id="user-chart" height="90"></canvas>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">⚠️ Error Rate</div>
+            <canvas id="err-chart" height="90"></canvas>
+          </div>
+        </div>
+
+        <div class="muni-table-wrap">
+          <div class="table-header">
+            <div class="table-title">🌍 Municipality Network Status — All Leyte</div>
+            <div class="table-meta"><span id="muni-count">38</span> municipalities • <span class="live-badge"><span class="live-dot"></span>LIVE</span></div>
+          </div>
+          <table class="muni-table" id="muni-table">
+            <thead>
+              <tr>
+                <th>Municipality</th>
+                <th>Total Users</th>
+                <th>Active</th>
+                <th>Bandwidth</th>
+                <th>Load</th>
+                <th>Avg Latency</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="muni-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- NETWORK TAB -->
+      <div class="tab-view" id="tab-network">
+        <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+          <div class="stat-card blue"><div class="stat-label">Nodes Online</div><div class="stat-value" id="n-nodes">36</div><div class="stat-sub">of 38 total nodes</div></div>
+          <div class="stat-card purple"><div class="stat-label">Fiber Routes</div><div class="stat-value">142</div><div class="stat-sub">Active fiber lines</div></div>
+          <div class="stat-card yellow"><div class="stat-label">Congested Nodes</div><div class="stat-value" id="n-cong">4</div><div class="stat-sub">> 80% load</div></div>
+          <div class="stat-card red"><div class="stat-label">Offline Nodes</div><div class="stat-value" id="n-offline">2</div><div class="stat-sub">Requiring attention</div></div>
+        </div>
+        <div class="two-col">
+          <div class="muni-table-wrap" style="margin-bottom:0">
+            <div class="table-header"><div class="table-title">Node Load Status</div></div>
+            <table class="muni-table" id="node-table">
+              <thead><tr><th>Node</th><th>Bandwidth</th><th>Load %</th><th>Latency</th><th>Status</th></tr></thead>
+              <tbody id="node-tbody"></tbody>
+            </table>
+          </div>
+          <div>
+            <div class="chart-card" style="margin-bottom:14px">
+              <div class="chart-title">📡 Province-wide Load Distribution</div>
+              <canvas id="muni-bar-chart" height="150"></canvas>
+            </div>
+            <div class="alerts-panel">
+              <div class="alerts-header"><div class="alerts-title">🔔 Network Events</div></div>
+              <div class="alerts-list" id="net-alerts-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- USERS TAB -->
+      <div class="tab-view" id="tab-users">
+        <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+          <div class="stat-card green"><div class="stat-label">Showing</div><div class="stat-value">100</div><div class="stat-sub">of 524,381 total users</div></div>
+          <div class="stat-card blue"><div class="stat-label">Avg Download</div><div class="stat-value" id="u-avgdl">78.4 Mbps</div></div>
+          <div class="stat-card purple"><div class="stat-label">Avg Latency</div><div class="stat-value" id="u-avglat">24ms</div></div>
+          <div class="stat-card yellow"><div class="stat-label">Data Used Today</div><div class="stat-value" id="u-data">18.4 TB</div></div>
+        </div>
+        <div class="users-grid" id="users-grid"></div>
+      </div>
+
+      <!-- ERRORS TAB -->
+      <div class="tab-view" id="tab-errors">
+        <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+          <div class="stat-card red"><div class="stat-label">Active Errors</div><div class="stat-value" id="e-active">0</div></div>
+          <div class="stat-card yellow"><div class="stat-label">Warnings</div><div class="stat-value" id="e-warn">0</div></div>
+          <div class="stat-card green"><div class="stat-label">Resolved Today</div><div class="stat-value" id="e-resolved">0</div></div>
+          <div class="stat-card blue"><div class="stat-label">MTTR</div><div class="stat-value">8.4m</div></div>
+        </div>
+        <div class="two-col">
+          <div class="error-card">
+            <div class="error-header"><span style="font-size:13px;font-weight:700">⚡ Active Incidents</span></div>
+            <div class="error-list" id="error-list"></div>
+          </div>
+          <div class="error-card">
+            <div class="error-header"><span style="font-size:13px;font-weight:700">📜 Error History</span></div>
+            <div class="error-list" id="error-history"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ALERTS TAB -->
+      <div class="tab-view" id="tab-alerts">
+        <div class="alerts-panel" style="height:calc(100vh - 140px)">
+          <div class="alerts-header">
+            <div class="alerts-title">🔔 Full Alert Log</div>
+            <span class="alerts-count" id="alert-count-badge">0</span>
+          </div>
+          <div class="alerts-list" id="all-alerts-list"></div>
+        </div>
+      </div>
+
+      <!-- BILLING TAB -->
+      <div class="tab-view" id="tab-billing">
+        <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+          <div class="stat-card green"><div class="stat-label">Revenue Today</div><div class="stat-value" id="b-rev">₱1.84M</div></div>
+          <div class="stat-card yellow"><div class="stat-label">Overdue Accounts</div><div class="stat-value" id="b-overdue">0</div></div>
+          <div class="stat-card red"><div class="stat-label">Speed-Throttled</div><div class="stat-value" id="b-throttle">0</div></div>
+          <div class="stat-card blue"><div class="stat-label">Avg Monthly Bill</div><div class="stat-value">₱1,490</div></div>
+        </div>
+        <div class="control-section">
+          <div class="control-title">💳 Live Subscriber Billing Status (Sample: 50 accounts)</div>
+          <div id="billing-list"></div>
+        </div>
+      </div>
+
+      <!-- CONTROL TAB -->
+      <div class="tab-view" id="tab-control">
+        <div class="two-col">
+          <div class="control-section">
+            <div class="control-title">🎚 Global Network Controls</div>
+            <div class="control-grid">
+              <div class="control-item">
+                <label>Speed Multiplier</label>
+                <input class="control-input" type="range" id="ctrl-speed" min="0" max="200" value="100" oninput="applyGlobalSpeed(this.value)">
+                <div style="font-size:11px;color:var(--text3);margin-top:4px">Current: <span id="ctrl-speed-val">100%</span></div>
+              </div>
+              <div class="control-item">
+                <label>Latency Modifier</label>
+                <input class="control-input" type="range" id="ctrl-latency" min="0" max="500" value="0" oninput="applyLatency(this.value)">
+                <div style="font-size:11px;color:var(--text3);margin-top:4px">Added: <span id="ctrl-lat-val">+0ms</span></div>
+              </div>
+              <div class="control-item">
+                <label>Packet Loss %</label>
+                <input class="control-input" type="range" id="ctrl-loss" min="0" max="100" value="0" oninput="applyPacketLoss(this.value)">
+                <div style="font-size:11px;color:var(--text3);margin-top:4px">Current: <span id="ctrl-loss-val">0%</span></div>
+              </div>
+            </div>
+            <div class="action-btns">
+              <button class="action-btn danger" onclick="disconnectAll()">⚡ Disconnect All</button>
+              <button class="action-btn success" onclick="restoreAll()">✅ Restore All</button>
+              <button class="action-btn info" onclick="resetUsage()">🔄 Reset Usage</button>
+            </div>
+          </div>
+          <div class="control-section">
+            <div class="control-title">🏙 Municipality Control</div>
+            <div class="control-grid">
+              <div class="control-item">
+                <label>Select Municipality</label>
+                <select class="control-input" id="ctrl-muni">
+                  <option value="">— All Municipalities —</option>
+                </select>
+              </div>
+              <div class="control-item">
+                <label>Action</label>
+                <select class="control-input" id="ctrl-action">
+                  <option value="disconnect">Force Disconnect</option>
+                  <option value="restore">Restore</option>
+                  <option value="throttle">Throttle 50%</option>
+                  <option value="reset">Reset Usage</option>
+                  <option value="critical">Set Critical</option>
+                </select>
+              </div>
+              <div class="control-item" style="display:flex;align-items:flex-end">
+                <button class="action-btn info" style="width:100%" onclick="applyMuniControl()">Apply Action</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <div class="control-title">🧪 Inject Network Events</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="action-btn danger" onclick="injectError('fiber_cut')">💔 Fiber Cut</button>
+            <button class="action-btn danger" onclick="injectError('congestion')">📈 Congestion</button>
+            <button class="action-btn danger" onclick="injectError('latency_spike')">⏱ Latency Spike</button>
+            <button class="action-btn danger" onclick="injectError('packet_loss')">📦 Packet Loss Burst</button>
+            <button class="action-btn danger" onclick="injectError('node_failure')">🔴 Node Failure</button>
+            <button class="action-btn success" onclick="resolveAllErrors()">✅ Resolve All Errors</button>
+          </div>
+        </div>
+
+        <div class="control-section">
+          <div class="control-title">📊 Simulation Controls</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="action-btn info" onclick="startSim()">▶ Start Simulation</button>
+            <button class="action-btn" onclick="pauseSim()">⏸ Pause Simulation</button>
+            <button class="action-btn" onclick="fullRandomize()">🎲 Full Randomize</button>
+            <button class="action-btn danger" onclick="toggleTyphoon()">🌀 Toggle Typhoon</button>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /content -->
+  </main>
+</div><!-- /app -->
+
+<script>
+// ═══════════════════════════════════════
+//  DATA: ALL LEYTE MUNICIPALITIES
+// ═══════════════════════════════════════
+const MUNICIPALITIES = [
+  {id:'tacloban', name:'Tacloban City', pop:260000, barangays:138, type:'city'},
+  {id:'ormoc', name:'Ormoc City', pop:215000, barangays:110, type:'city'},
+  {id:'baybay', name:'Baybay City', pop:102000, barangays:92, type:'city'},
+  {id:'abuyog', name:'Abuyog', pop:72000, barangays:61, type:'muni'},
+  {id:'alangalang', name:'Alang-alang', pop:48000, barangays:34, type:'muni'},
+  {id:'albuera', name:'Albuera', pop:41000, barangays:23, type:'muni'},
+  {id:'babatngon', name:'Babatngon', pop:28000, barangays:20, type:'muni'},
+  {id:'barugo', name:'Barugo', pop:35000, barangays:26, type:'muni'},
+  {id:'bato', name:'Bato', pop:22000, barangays:24, type:'muni'},
+  {id:'burauen', name:'Burauen', pop:58000, barangays:48, type:'muni'},
+  {id:'calubian', name:'Calubian', pop:19000, barangays:22, type:'muni'},
+  {id:'capoocan', name:'Capoocan', pop:27000, barangays:23, type:'muni'},
+  {id:'carigara', name:'Carigara', pop:63000, barangays:55, type:'muni'},
+  {id:'dagami', name:'Dagami', pop:31000, barangays:32, type:'muni'},
+  {id:'dulag', name:'Dulag', pop:44000, barangays:37, type:'muni'},
+  {id:'hilongos', name:'Hilongos', pop:72000, barangays:58, type:'muni'},
+  {id:'hindang', name:'Hindang', pop:18000, barangays:19, type:'muni'},
+  {id:'inopacan', name:'Inopacan', pop:16000, barangays:17, type:'muni'},
+  {id:'isabel', name:'Isabel', pop:37000, barangays:21, type:'muni'},
+  {id:'jaro', name:'Jaro', pop:54000, barangays:41, type:'muni'},
+  {id:'javier', name:'Javier', pop:24000, barangays:28, type:'muni'},
+  {id:'julita', name:'Julita', pop:20000, barangays:18, type:'muni'},
+  {id:'kananga', name:'Kananga', pop:39000, barangays:29, type:'muni'},
+  {id:'la_paz', name:'La Paz', pop:17000, barangays:20, type:'muni'},
+  {id:'leyte', name:'Leyte', pop:22000, barangays:25, type:'muni'},
+  {id:'liloan', name:'Liloan', pop:31000, barangays:22, type:'muni'},
+  {id:'maasim', name:'Maasim', pop:14000, barangays:16, type:'muni'},
+  {id:'mahaplag', name:'Mahaplag', pop:26000, barangays:30, type:'muni'},
+  {id:'matag_ob', name:'Matag-ob', pop:18000, barangays:17, type:'muni'},
+  {id:'matalom', name:'Matalom', pop:28000, barangays:25, type:'muni'},
+  {id:'mayorga', name:'Mayorga', pop:16000, barangays:14, type:'muni'},
+  {id:'merida', name:'Merida', pop:29000, barangays:22, type:'muni'},
+  {id:'palo', name:'Palo', pop:68000, barangays:47, type:'muni'},
+  {id:'palompon', name:'Palompon', pop:56000, barangays:45, type:'muni'},
+  {id:'pastrana', name:'Pastrana', pop:19000, barangays:19, type:'muni'},
+  {id:'san_isidro', name:'San Isidro', pop:12000, barangays:13, type:'muni'},
+  {id:'san_miguel', name:'San Miguel', pop:17000, barangays:18, type:'muni'},
+  {id:'santa_fe', name:'Santa Fe', pop:14000, barangays:15, type:'muni'},
+  {id:'tabango', name:'Tabango', pop:22000, barangays:20, type:'muni'},
+  {id:'tabontabon', name:'Tabontabon', pop:14000, barangays:16, type:'muni'},
+  {id:'tanauan', name:'Tanauan', pop:66000, barangays:52, type:'muni'},
+  {id:'tolosa', name:'Tolosa', pop:28000, barangays:24, type:'muni'},
+  {id:'tunga', name:'Tunga', pop:12000, barangays:12, type:'muni'},
+  {id:'villaba', name:'Villaba', pop:32000, barangays:28, type:'muni'},
+];
+
+const PLANS = ['Basic 25', 'Standard 50', 'Power 100', 'Pro 200', 'Elite 500', 'Business 1G'];
+const PLAN_CAPS = [100, 200, 500, 1000, 2000, 5000]; // GB
+const PLAN_PRICES = [799, 1299, 1599, 1999, 2999, 4999];
+const ERROR_TYPES = ['fiber_cut', 'congestion', 'latency_spike', 'packet_loss', 'node_failure'];
+const ERROR_STAGES = ['Detected', 'Investigating', 'Impact Peak', 'Recovering', 'Resolved'];
+
+// ═══════════════════════════════════════
+//  GLOBAL STATE
+// ═══════════════════════════════════════
+let simRunning = false;
+let simInterval = null;
+let typhoonMode = false;
+let globalSpeedMult = 1.0;
+let globalLatencyAdd = 0;
+let globalPacketLoss = 0;
+let totalRevenue = 1840000;
+let resolvedErrors = 0;
+
+const muniState = {}; // live state per municipality
+const activeErrors = [];
+const allAlerts = [];
+const errorHistory = [];
+const sampleUsers = [];
+const billingAccounts = [];
+
+// Chart data
+const bwHistory = Array.from({length:40}, () => +(Math.random()*2+2).toFixed(2));
+const userHistory = Array.from({length:40}, () => Math.floor(Math.random()*20000+470000));
+const errHistory = Array.from({length:40}, () => Math.floor(Math.random()*8));
+
+// ═══════════════════════════════════════
+//  INIT MUNICIPALITY STATE
+// ═══════════════════════════════════════
+function initMuniState() {
+  MUNICIPALITIES.forEach(m => {
+    const users = Math.floor(m.pop * (0.75 + Math.random() * 0.25));
+    const active = Math.floor(users * (0.88 + Math.random() * 0.1));
+    const bwBase = (active * (50 + Math.random()*100)) / 1e6; // Gbps
+    muniState[m.id] = {
+      id: m.id, name: m.name, users, active,
+      bw: bwBase, maxBw: bwBase * (1.5 + Math.random()),
+      load: 40 + Math.random() * 40,
+      latency: 5 + Math.random() * 30,
+      status: 'normal',
+      offline: false,
+      throttle: 1.0,
+    };
+  });
+}
+
+// ═══════════════════════════════════════
+//  INIT SAMPLE USERS (100 visible)
+// ═══════════════════════════════════════
+function initUsers() {
+  const firstNames = ['Juan', 'Maria', 'Jose', 'Ana', 'Pedro', 'Lita', 'Ramon', 'Rosa', 'Carlo', 'Elena',
+    'Mark', 'Grace', 'Rodel', 'Judy', 'Armand', 'Cherry', 'Dennis', 'Nena', 'Alvin', 'Marites',
+    'Erwin', 'Hazel', 'Virgil', 'Cora', 'Edwin', 'Bea', 'Rex', 'Len', 'Ivan', 'Tess'];
+  const lastNames = ['Santos', 'Reyes', 'Cruz', 'Garcia', 'Dela Cruz', 'Lopez', 'Gonzales', 'Perez',
+    'Flores', 'Bautista', 'Aquino', 'Ramos', 'Villanueva', 'Torres', 'Mendoza', 'Gutierrez',
+    'Hernandez', 'Rivera', 'Castillo', 'Morales'];
+  for (let i = 0; i < 100; i++) {
+    const muni = MUNICIPALITIES[Math.floor(Math.random() * MUNICIPALITIES.length)];
+    const plan = Math.floor(Math.random() * PLANS.length);
+    sampleUsers.push({
+      id: 'U' + String(i+1).padStart(4,'0'),
+      name: firstNames[Math.floor(Math.random()*firstNames.length)] + ' ' + lastNames[Math.floor(Math.random()*lastNames.length)],
+      muni: muni.name, muniId: muni.id,
+      plan: PLANS[plan], cap: PLAN_CAPS[plan],
+      used: Math.random() * PLAN_CAPS[plan] * 0.6,
+      dl: 20 + Math.random() * 180,
+      ul: 5 + Math.random() * 50,
+      latency: 5 + Math.random() * 60,
+      status: 'normal',
+      avatar: '👤',
+    });
+  }
+}
+
+// ═══════════════════════════════════════
+//  INIT BILLING (50 accounts)
+// ═══════════════════════════════════════
+function initBilling() {
+  const names = ['Tacloban Cable Inc.', 'Ormoc Fiber', 'Baybay Homes', 'Palo Residences', 'Tanauan Estate',
+    'Carigara Office', 'Isabel Industrial', 'Jaro Compound', 'Palompon Hub', 'Burauen Telecom',
+    'Abuyog Agri Co.', 'Dulag Mall', 'Hilongos Market', 'Kananga Business', 'Merida Farm',
+    'Capoocan Resort', 'Villaba School', 'Dagami Gov Office', 'Barugo Clinic', 'Tolosa Hotel'];
+  for (let i = 0; i < 50; i++) {
+    const plan = Math.floor(Math.random() * PLANS.length);
+    const overdue = Math.random() < 0.15;
+    billingAccounts.push({
+      name: names[i % names.length] + (i >= names.length ? ` #${i}` : ''),
+      plan: PLANS[plan], price: PLAN_PRICES[plan],
+      balance: overdue ? -(Math.random() * 3000 + 500) : (Math.random() * 500),
+      overdue,
+    });
+  }
+}
+
+// ═══════════════════════════════════════
+//  AUTH
+// ═══════════════════════════════════════
+function doLogin() {
+  const u = document.getElementById('auth-user').value;
+  const p = document.getElementById('auth-pass').value;
+  const err = document.getElementById('auth-err');
+  const btn = document.getElementById('auth-btn');
+  if (u === 'admin' && p === 'admin') {
+    btn.innerHTML = '<span class="auth-loader"></span> Authenticating...';
+    setTimeout(() => {
+      localStorage.setItem('noc_auth', '1');
+      document.getElementById('auth-screen').style.display = 'none';
+      document.getElementById('app').classList.add('visible');
+      bootApp();
+    }, 1500);
+  } else {
+    err.textContent = 'Invalid credentials. Try admin / admin';
+    btn.textContent = 'Sign In to NOC';
+  }
+}
+document.getElementById('auth-pass').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
+function doLogout() {
+  localStorage.removeItem('noc_auth');
+  pauseSim();
+  document.getElementById('app').classList.remove('visible');
+  document.getElementById('auth-screen').style.display = 'flex';
+}
+
+// ═══════════════════════════════════════
+//  BOOT
+// ═══════════════════════════════════════
+function bootApp() {
+  initMuniState();
+  initUsers();
+  initBilling();
+  populateMuniSelect();
+  renderMuniTable();
+  renderNodeTable();
+  renderUsersGrid();
+  renderBilling();
+  initCharts();
+  updateStats();
+  startSim();
+  startClock();
+}
+
+if (localStorage.getItem('noc_auth') === '1') {
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('app').classList.add('visible');
+  bootApp();
+}
+
+// ═══════════════════════════════════════
+//  CLOCK
+// ═══════════════════════════════════════
+function startClock() {
+  setInterval(() => {
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-PH');
+  }, 1000);
+}
+
+// ═══════════════════════════════════════
+//  SIMULATION ENGINE
+// ═══════════════════════════════════════
+function startSim() {
+  if (simRunning) return;
+  simRunning = true;
+  document.getElementById('sim-dot').className = 'sim-dot';
+  document.getElementById('sim-label').textContent = 'Simulation LIVE';
+  simInterval = setInterval(tick, 1500);
+}
+function pauseSim() {
+  simRunning = false;
+  if (simInterval) { clearInterval(simInterval); simInterval = null; }
+  document.getElementById('sim-dot').className = 'sim-dot paused';
+  document.getElementById('sim-label').textContent = 'Simulation PAUSED';
+}
+function fullRandomize() {
+  MUNICIPALITIES.forEach(m => {
+    const s = muniState[m.id];
+    s.load = Math.random() * 90;
+    s.bw = Math.random() * s.maxBw;
+    s.latency = 5 + Math.random() * 200;
+    s.active = Math.floor(s.users * (0.7 + Math.random() * 0.3));
+    s.status = s.load > 85 ? 'critical' : s.load > 65 ? 'warning' : 'normal';
+  });
+  sampleUsers.forEach(u => {
+    u.dl = 5 + Math.random() * 300 * globalSpeedMult;
+    u.ul = 2 + Math.random() * 80 * globalSpeedMult;
+    u.latency = 5 + Math.random() * 200 + globalLatencyAdd;
+    u.used = Math.random() * u.cap;
+  });
+  renderAll();
+  addAlert('info', '🎲 Full randomization applied to all nodes');
+}
+
+function tick() {
+  updateMunis();
+  updateUsers();
+  updateCharts();
+  updateStats();
+  updateErrors();
+  maybeInjectRandomError();
+  updateBilling();
+  renderAll();
+}
+
+function updateMunis() {
+  MUNICIPALITIES.forEach(m => {
+    const s = muniState[m.id];
+    if (s.offline) {
+      s.active = Math.floor(s.active * 0.98);
+      s.bw *= 0.98;
+      s.latency = Math.min(s.latency + 10, 999);
+      return;
+    }
+    const delta = (Math.random() - 0.48) * 8;
+    s.load = Math.max(10, Math.min(99, s.load + delta));
+    if (typhoonMode) s.load = Math.min(99, s.load + Math.random() * 5);
+    s.bw = s.maxBw * (s.load / 100) * (0.9 + Math.random() * 0.2) * s.throttle;
+    const latDelta = (Math.random() - 0.45) * 8;
+    s.latency = Math.max(3, Math.min(500, s.latency + latDelta + globalLatencyAdd * 0.1));
+    if (s.load > 80) s.latency += Math.random() * 20;
+    const activeDelta = Math.floor((Math.random() - 0.5) * 300);
+    s.active = Math.max(Math.floor(s.users * 0.5), Math.min(s.users, s.active + activeDelta));
+    s.status = s.offline ? 'offline' : s.load > 85 ? 'critical' : s.load > 65 ? 'warning' : 'normal';
+  });
+}
+
+function updateUsers() {
+  sampleUsers.forEach((u, i) => {
+    if (i % 3 !== (Date.now() % 3)) return; // chunked
+    const ms = muniState[u.muniId];
+    const speedFactor = ms ? (1 - ms.load/200) * globalSpeedMult * ms.throttle : globalSpeedMult;
+    const dlBase = PLAN_CAPS.indexOf(u.cap) >= 0 ? [25,50,100,200,500,1000][PLAN_CAPS.indexOf(u.cap)] : 50;
+    u.dl = Math.max(0.5, dlBase * speedFactor * (0.7 + Math.random() * 0.6));
+    u.ul = Math.max(0.1, dlBase * 0.3 * speedFactor * (0.7 + Math.random() * 0.6));
+    const latDelta = (Math.random() - 0.45) * 10;
+    u.latency = Math.max(3, Math.min(500, u.latency + latDelta + globalLatencyAdd));
+    u.used = Math.min(u.cap, u.used + Math.random() * 0.05);
+    u.status = u.latency > 150 ? 'critical' : u.latency > 60 ? 'warning' : 'normal';
+  });
+}
+
+function updateCharts() {
+  const totalBw = Object.values(muniState).reduce((a, s) => a + (s.offline ? 0 : s.bw), 0);
+  bwHistory.shift(); bwHistory.push(+(totalBw).toFixed(2));
+  const totalActive = Object.values(muniState).reduce((a, s) => a + s.active, 0);
+  userHistory.shift(); userHistory.push(totalActive);
+  errHistory.shift(); errHistory.push(activeErrors.length);
+}
+
+function updateStats() {
+  const totalBw = Object.values(muniState).reduce((a, s) => a + s.bw, 0);
+  const totalActive = Object.values(muniState).reduce((a, s) => a + s.active, 0);
+  const totalUsers = Object.values(muniState).reduce((a, s) => a + s.users, 0);
+  totalRevenue += Math.random() * 500 + 100;
+  setText('s-users', fmt(totalUsers));
+  setText('s-active', fmt(totalActive));
+  const pct = ((totalActive / totalUsers) * 100).toFixed(1);
+  setText('s-active-trend', `↑ ${pct}% online`);
+  setText('s-bw', totalBw > 1000 ? `${(totalBw/1000).toFixed(2)} Tbps` : `${totalBw.toFixed(0)} Gbps`);
+  setText('s-errors', activeErrors.length);
+  setText('s-rev', '₱' + (totalRevenue/1e6).toFixed(2) + 'M');
+  setText('b-rev', '₱' + (totalRevenue/1e6).toFixed(2) + 'M');
+  const overdueCount = billingAccounts.filter(b => b.overdue).length;
+  setText('b-overdue', overdueCount);
+  setText('b-throttle', Math.floor(overdueCount * 0.6));
+  setText('e-active', activeErrors.length);
+  setText('e-warn', activeErrors.filter(e => e.stage < 3).length);
+  setText('e-resolved', resolvedErrors);
+  const offline = Object.values(muniState).filter(s => s.offline).length;
+  const congested = Object.values(muniState).filter(s => s.load > 80).length;
+  setText('n-nodes', MUNICIPALITIES.length - offline);
+  setText('n-cong', congested);
+  setText('n-offline', offline);
+  setText('badge-err', activeErrors.length);
+  setText('badge-net', offline + congested);
+  const avgDl = sampleUsers.reduce((a,u) => a+u.dl, 0) / sampleUsers.length;
+  const avgLat = sampleUsers.reduce((a,u) => a+u.latency, 0) / sampleUsers.length;
+  const totalData = sampleUsers.reduce((a,u) => a+u.used, 0);
+  setText('u-avgdl', avgDl.toFixed(1) + ' Mbps');
+  setText('u-avglat', Math.round(avgLat) + 'ms');
+  setText('u-data', (totalData/1000).toFixed(1) + ' TB');
+  setText('alert-count-badge', allAlerts.length);
+}
+
+function updateErrors() {
+  activeErrors.forEach(e => {
+    e.stageTimer = (e.stageTimer || 0) + 1;
+    if (e.stageTimer > 8 && e.stage < 4) {
+      e.stage++;
+      e.stageTimer = 0;
+      addAlert(e.stage === 4 ? 'success' : 'warning', `${e.name} → ${ERROR_STAGES[e.stage]}`);
+    }
+    if (e.stage === 4) {
+      errorHistory.unshift({name: e.name, location: e.location, resolved: new Date().toLocaleTimeString()});
+      resolvedErrors++;
+      activeErrors.splice(activeErrors.indexOf(e), 1);
+      if (e.muniId) { muniState[e.muniId].offline = false; muniState[e.muniId].throttle = 1.0; }
+    }
+  });
+}
+
+function updateBilling() {
+  billingAccounts.forEach(b => {
+    if (b.overdue) {
+      b.balance -= Math.random() * 5;
+    } else {
+      b.balance = Math.max(0, b.balance - Math.random() * 0.5);
+    }
+  });
+}
+
+function maybeInjectRandomError() {
+  if (Math.random() < (typhoonMode ? 0.08 : 0.02) && activeErrors.length < 10) {
+    const type = ERROR_TYPES[Math.floor(Math.random() * ERROR_TYPES.length)];
+    injectError(type);
+  }
+}
+
+// ═══════════════════════════════════════
+//  ERROR INJECTION
+// ═══════════════════════════════════════
+function injectError(type) {
+  const muni = MUNICIPALITIES[Math.floor(Math.random() * MUNICIPALITIES.length)];
+  const errorDefs = {
+    fiber_cut: { name: '💔 Fiber Cut', icon: '💔', effect: s => { s.offline = true; s.bw = 0; } },
+    congestion: { name: '📈 Congestion', icon: '📈', effect: s => { s.load = 95; s.latency += 100; } },
+    latency_spike: { name: '⏱ Latency Spike', icon: '⏱', effect: s => { s.latency += 200; } },
+    packet_loss: { name: '📦 Packet Loss', icon: '📦', effect: s => { s.throttle = 0.3; } },
+    node_failure: { name: '🔴 Node Failure', icon: '🔴', effect: s => { s.offline = true; } },
+  };
+  const def = errorDefs[type];
+  if (!def) return;
+  const s = muniState[muni.id];
+  def.effect(s);
+  s.status = 'critical';
+  const err = {
+    id: Date.now(), name: `${def.name} — ${muni.name}`,
+    location: muni.name, muniId: muni.id,
+    stage: 0, stageTimer: 0, type,
+  };
+  activeErrors.push(err);
+  addAlert('error', `${def.icon} ${def.name} detected in ${muni.name} (${fmt(s.active)} users affected)`);
+}
+
+function resolveAllErrors() {
+  while (activeErrors.length) {
+    const e = activeErrors.pop();
+    if (e.muniId) { muniState[e.muniId].offline = false; muniState[e.muniId].throttle = 1.0; }
+    resolvedErrors++;
+  }
+  addAlert('success', '✅ All active errors manually resolved');
+  renderAll();
+}
+
+// ═══════════════════════════════════════
+//  TYPHOON MODE
+// ═══════════════════════════════════════
+function toggleTyphoon() {
+  typhoonMode = !typhoonMode;
+  const banner = document.getElementById('typhoon-banner');
+  banner.classList.toggle('visible', typhoonMode);
+  if (typhoonMode) {
+    // Take 30% of munis offline
+    MUNICIPALITIES.filter(() => Math.random() < 0.3).forEach(m => {
+      muniState[m.id].offline = true;
+      muniState[m.id].status = 'offline';
+    });
+    addAlert('error', '🌀 TYPHOON MODE ACTIVATED — Mass network disruption across Leyte Province!');
+  } else {
+    MUNICIPALITIES.forEach(m => {
+      muniState[m.id].offline = false;
+      muniState[m.id].status = 'normal';
+      muniState[m.id].throttle = 1.0;
+    });
+    addAlert('success', '✅ Typhoon mode deactivated — Gradual recovery in progress');
+  }
+  renderAll();
+}
+
+// ═══════════════════════════════════════
+//  CONTROLS
+// ═══════════════════════════════════════
+function applyGlobalSpeed(v) {
+  globalSpeedMult = v / 100;
+  document.getElementById('ctrl-speed-val').textContent = v + '%';
+}
+function applyLatency(v) {
+  globalLatencyAdd = +v;
+  document.getElementById('ctrl-lat-val').textContent = '+' + v + 'ms';
+}
+function applyPacketLoss(v) {
+  globalPacketLoss = +v;
+  document.getElementById('ctrl-loss-val').textContent = v + '%';
+  MUNICIPALITIES.forEach(m => { muniState[m.id].throttle = 1 - v/200; });
+}
+function disconnectAll() {
+  MUNICIPALITIES.forEach(m => { muniState[m.id].offline = true; });
+  addAlert('error', '⚡ Admin: All connections force-disconnected');
+  renderAll();
+}
+function restoreAll() {
+  MUNICIPALITIES.forEach(m => { muniState[m.id].offline = false; muniState[m.id].throttle = 1.0; muniState[m.id].load = 40 + Math.random()*30; });
+  addAlert('success', '✅ Admin: All connections restored');
+  renderAll();
+}
+function resetUsage() {
+  sampleUsers.forEach(u => { u.used = 0; });
+  addAlert('info', '🔄 Admin: All usage counters reset');
+}
+function populateMuniSelect() {
+  const sel = document.getElementById('ctrl-muni');
+  MUNICIPALITIES.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m.id; opt.textContent = m.name;
+    sel.appendChild(opt);
+  });
+}
+function applyMuniControl() {
+  const muniId = document.getElementById('ctrl-muni').value;
+  const action = document.getElementById('ctrl-action').value;
+  const targets = muniId ? [muniId] : MUNICIPALITIES.map(m=>m.id);
+  targets.forEach(id => {
+    const s = muniState[id];
+    if (!s) return;
+    if (action === 'disconnect') { s.offline = true; s.status='offline'; }
+    else if (action === 'restore') { s.offline = false; s.throttle=1; s.status='normal'; }
+    else if (action === 'throttle') { s.throttle = 0.5; }
+    else if (action === 'reset') { /* usage reset */ }
+    else if (action === 'critical') { s.status='critical'; s.load=95; }
+  });
+  addAlert('info', `Admin action "${action}" applied to ${targets.length} node(s)`);
+  renderAll();
+}
+
+// ═══════════════════════════════════════
+//  ALERTS
+// ═══════════════════════════════════════
+function addAlert(type, msg) {
+  const a = { type, msg, time: new Date().toLocaleTimeString('en-PH') };
+  allAlerts.unshift(a);
+  if (allAlerts.length > 200) allAlerts.pop();
+  renderAlerts();
+}
+function renderAlerts() {
+  const icons = { error:'🔴', warning:'🟡', info:'🔵', success:'🟢' };
+  const html = allAlerts.slice(0, 50).map(a =>
+    `<div class="alert-item ${a.type}">
+      <span class="alert-icon">${icons[a.type]||'⚪'}</span>
+      <div class="alert-body">
+        <div class="alert-msg">${a.msg}</div>
+        <div class="alert-time">${a.time}</div>
+      </div>
+    </div>`
+  ).join('');
+  const al = document.getElementById('all-alerts-list');
+  if (al) al.innerHTML = html;
+  const nal = document.getElementById('net-alerts-list');
+  if (nal) nal.innerHTML = allAlerts.slice(0,20).filter(a=>a.type==='error'||a.type==='warning').map(a =>
+    `<div class="alert-item ${a.type}"><span class="alert-icon">${icons[a.type]}</span><div class="alert-body"><div class="alert-msg">${a.msg}</div><div class="alert-time">${a.time}</div></div></div>`
+  ).join('');
+}
+
+// ═══════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════
+function renderAll() {
+  renderMuniTable();
+  renderNodeTable();
+  renderUsersGrid();
+  renderErrorPanel();
+  renderBilling();
+  renderAlerts();
+  drawCharts();
+}
+
+function renderMuniTable(filter='') {
+  const tbody = document.getElementById('muni-tbody');
+  if (!tbody) return;
+  const munis = MUNICIPALITIES.filter(m => !filter || m.name.toLowerCase().includes(filter.toLowerCase()));
+  tbody.innerHTML = munis.map(m => {
+    const s = muniState[m.id];
+    const loadColor = s.load > 85 ? 'var(--red)' : s.load > 65 ? 'var(--yellow)' : 'var(--green)';
+    const statusBadge = `<span class="status-badge ${s.status}"><span class="status-dot"></span>${s.status.toUpperCase()}</span>`;
+    const bwDisplay = s.bw > 1000 ? `${(s.bw/1000).toFixed(2)} Tbps` : `${s.bw.toFixed(1)} Gbps`;
+    return `<tr>
+      <td><div class="muni-name">${s.name}</div><div class="muni-code">${m.id.toUpperCase()} · ${m.barangays} bgys</div></td>
+      <td><span style="font-family:var(--mono);font-weight:700">${fmt(s.users)}</span></td>
+      <td><span style="font-family:var(--mono);color:var(--green)">${fmt(s.active)}</span></td>
+      <td>
+        <span style="font-family:var(--mono);font-size:11px">${bwDisplay}</span>
+        <div class="bandwidth-bar"><div class="bandwidth-fill" style="width:${Math.min(100,s.load)}%;background:${loadColor}"></div></div>
+      </td>
+      <td><span style="font-family:var(--mono);color:${loadColor};font-weight:700">${s.load.toFixed(1)}%</span></td>
+      <td><span style="font-family:var(--mono);font-size:11px">${s.latency.toFixed(0)}ms</span></td>
+      <td>${statusBadge}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderNodeTable() {
+  const tbody = document.getElementById('node-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = MUNICIPALITIES.slice(0, 20).map(m => {
+    const s = muniState[m.id];
+    const loadColor = s.load > 85 ? 'var(--red)' : s.load > 65 ? 'var(--yellow)' : 'var(--green)';
+    const bw = s.bw > 1000 ? `${(s.bw/1000).toFixed(2)} Tbps` : `${s.bw.toFixed(1)} Gbps`;
+    return `<tr>
+      <td class="muni-name" style="font-size:12px">${m.name}</td>
+      <td style="font-family:var(--mono);font-size:11px">${bw}</td>
+      <td><span style="font-family:var(--mono);color:${loadColor};font-weight:700">${s.load.toFixed(0)}%</span>
+        <div class="bandwidth-bar"><div class="bandwidth-fill" style="width:${Math.min(100,s.load)}%;background:${loadColor}"></div></div>
+      </td>
+      <td style="font-family:var(--mono);font-size:11px">${s.latency.toFixed(0)}ms</td>
+      <td><span class="status-badge ${s.status}"><span class="status-dot"></span>${s.status.toUpperCase()}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderUsersGrid() {
+  const grid = document.getElementById('users-grid');
+  if (!grid) return;
+  grid.innerHTML = sampleUsers.slice(0, 40).map(u => {
+    const usedPct = Math.min(100, (u.used / u.cap) * 100);
+    const barColor = usedPct > 90 ? 'var(--red)' : usedPct > 70 ? 'var(--yellow)' : 'var(--accent)';
+    const dlDisplay = u.dl >= 1000 ? `${(u.dl/1000).toFixed(2)} Gbps` : `${u.dl.toFixed(1)} Mbps`;
+    const ulDisplay = u.ul >= 1000 ? `${(u.ul/1000).toFixed(2)} Gbps` : `${u.ul.toFixed(1)} Mbps`;
+    return `<div class="user-card">
+      <div class="user-top">
+        <div class="user-avatar">${u.name.charAt(0)}</div>
+        <div>
+          <div class="user-name">${u.name}</div>
+          <div class="user-loc">📍 ${u.muni} · ${u.plan}</div>
+        </div>
+        <span class="status-badge ${u.status}" style="margin-left:auto;font-size:9px"><span class="status-dot"></span>${u.status.toUpperCase()}</span>
+      </div>
+      <div class="user-metrics">
+        <div class="user-metric">
+          <div class="user-metric-label">⬇ Download</div>
+          <div class="user-metric-val" style="color:var(--green)">${dlDisplay}</div>
+        </div>
+        <div class="user-metric">
+          <div class="user-metric-label">⬆ Upload</div>
+          <div class="user-metric-val" style="color:var(--accent)">${ulDisplay}</div>
+        </div>
+        <div class="user-metric">
+          <div class="user-metric-label">📡 Latency</div>
+          <div class="user-metric-val" style="color:${u.latency>100?'var(--red)':u.latency>50?'var(--yellow)':'var(--text)'}">${u.latency.toFixed(0)}ms</div>
+        </div>
+        <div class="user-metric">
+          <div class="user-metric-label">📦 Used</div>
+          <div class="user-metric-val">${u.used.toFixed(1)} GB</div>
+        </div>
+      </div>
+      <div style="margin-top:8px">
+        <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text3);margin-bottom:3px">
+          <span>Data Cap: ${u.cap} GB</span><span>${usedPct.toFixed(0)}%</span>
+        </div>
+        <div class="usage-bar"><div class="usage-fill" style="width:${usedPct}%;background:${barColor}"></div></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderErrorPanel() {
+  const list = document.getElementById('error-list');
+  if (!list) return;
+  list.innerHTML = activeErrors.map(e => {
+    const stagePct = (e.stage / 4) * 100;
+    const stageColor = e.stage <= 1 ? 'var(--red)' : e.stage <= 2 ? 'var(--yellow)' : 'var(--green)';
+    return `<div class="error-item">
+      <div class="error-top">
+        <span class="error-name">${e.name}</span>
+        <span class="status-badge critical" style="font-size:9px"><span class="status-dot"></span>ACTIVE</span>
+      </div>
+      <div class="error-stage-bar"><div class="error-stage-fill" style="width:${stagePct}%;background:${stageColor}"></div></div>
+      <div class="stage-labels">${ERROR_STAGES.map((s,i) => `<span style="color:${i<=e.stage?'var(--text)':'var(--text3)'}">${s}</span>`).join('')}</div>
+    </div>`;
+  }).join('') || '<div style="padding:20px;text-align:center;color:var(--text3);font-size:12px">✅ No active errors</div>';
+  const hist = document.getElementById('error-history');
+  if (hist) hist.innerHTML = errorHistory.slice(0,10).map(e =>
+    `<div class="error-item"><div class="error-top"><span class="error-name">${e.name}</span><span style="font-size:10px;color:var(--green)">✅ Resolved ${e.resolved}</span></div></div>`
+  ).join('') || '<div style="padding:20px;text-align:center;color:var(--text3);font-size:12px">No resolved errors yet</div>';
+}
+
+function renderBilling() {
+  const list = document.getElementById('billing-list');
+  if (!list) return;
+  list.innerHTML = billingAccounts.slice(0, 30).map(b => `
+    <div class="billing-row">
+      <div style="flex:2">
+        <div class="billing-name">${b.name}</div>
+        <div class="billing-plan">${b.plan} Plan · ₱${b.price.toLocaleString()}/mo</div>
+      </div>
+      <div class="billing-usage" style="flex:1">Usage: ${(Math.random()*500+50).toFixed(0)} GB</div>
+      <div class="billing-bal ${b.overdue?'overdue':'ok'}" style="flex:0 0 auto">
+        ${b.overdue ? '⚠ ₱' + Math.abs(b.balance).toFixed(0) + ' OVERDUE' : '✅ ₱' + b.balance.toFixed(0)}
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterTable(v) { renderMuniTable(v); }
+
+// ═══════════════════════════════════════
+//  CHARTS
+// ═══════════════════════════════════════
+let bwChart, userChart, errChart, muniBarChart;
+
+function initCharts() {
+  bwChart = setupCanvas('bw-chart');
+  userChart = setupCanvas('user-chart');
+  errChart = setupCanvas('err-chart');
+  muniBarChart = setupCanvas('muni-bar-chart');
+  drawCharts();
+}
+function setupCanvas(id) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return null;
+  canvas.width = canvas.offsetWidth;
+  return canvas;
+}
+function drawCharts() {
+  drawLineChart(bwChart, bwHistory, '#0ea5e9', 'Tbps');
+  drawLineChart(userChart, userHistory.map(v => v/1000), '#10b981', 'K users');
+  drawLineChart(errChart, errHistory, '#ef4444', 'errors');
+  drawBarChart(muniBarChart);
+}
+
+function drawLineChart(canvas, data, color, label) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height || 90;
+  canvas.height = h;
+  ctx.clearRect(0, 0, w, h);
+  const max = Math.max(...data) * 1.1 || 1;
+  const min = Math.min(...data) * 0.9;
+  const range = max - min || 1;
+  const pts = data.map((v, i) => [i * (w / (data.length - 1)), h - ((v - min) / range) * (h - 16) - 4]);
+  // gradient fill
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, color + '44');
+  grad.addColorStop(1, color + '00');
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], h);
+  pts.forEach(p => ctx.lineTo(p[0], p[1]));
+  ctx.lineTo(pts[pts.length-1][0], h);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+  // line
+  ctx.beginPath();
+  pts.forEach((p, i) => i === 0 ? ctx.moveTo(...p) : ctx.lineTo(...p));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // last value dot
+  const last = pts[pts.length-1];
+  ctx.beginPath();
+  ctx.arc(last[0], last[1], 4, 0, Math.PI*2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  // label
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '9px JetBrains Mono';
+  ctx.fillText(`${data[data.length-1].toFixed ? data[data.length-1].toFixed(2) : data[data.length-1]} ${label}`, 4, 12);
+}
+
+function drawBarChart(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height || 150;
+  canvas.height = h;
+  ctx.clearRect(0, 0, w, h);
+  const munis = MUNICIPALITIES.slice(0, 12);
+  const vals = munis.map(m => muniState[m.id]?.load || 0);
+  const maxVal = 100;
+  const barW = (w - 20) / munis.length - 3;
+  munis.forEach((m, i) => {
+    const v = vals[i];
+    const barH = ((v / maxVal) * (h - 20));
+    const x = 10 + i * ((w - 20) / munis.length);
+    const color = v > 85 ? '#ef4444' : v > 65 ? '#f59e0b' : '#10b981';
+    ctx.fillStyle = color + '33';
+    ctx.fillRect(x, h - barH - 12, barW, barH);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, h - barH - 12, barW, 3);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '7px JetBrains Mono';
+    ctx.fillText(m.name.slice(0,6), x, h - 2);
+  });
+}
+
+// ═══════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════
+const tabTitles = {
+  dashboard: 'Dashboard — Overview',
+  network: 'Network Map — Node Status',
+  users: 'Live Users — Active Subscribers',
+  errors: 'Error Center — Active Incidents',
+  alerts: 'Alert Log — Full History',
+  billing: 'Billing — Subscriber Accounts',
+  control: 'Admin Control Panel',
+};
+function switchTab(tab) {
+  document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab)?.classList.add('active');
+  document.querySelector(`[onclick="switchTab('${tab}')"]`)?.classList.add('active');
+  document.getElementById('tab-title').textContent = tabTitles[tab] || tab;
+  setTimeout(() => {
+    if (tab === 'network' || tab === 'dashboard') { initCharts(); drawCharts(); }
+  }, 50);
+}
+
+// ═══════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════
+function fmt(n) { return Number(n).toLocaleString('en-PH'); }
+function setText(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
+
+// resize charts on window resize
+window.addEventListener('resize', () => {
+  ['bw-chart','user-chart','err-chart','muni-bar-chart'].forEach(id => {
+    const c = document.getElementById(id);
+    if (c) c.width = c.offsetWidth;
+  });
+  drawCharts();
+});
+
+// Initial boot message
+setTimeout(() => addAlert('success', '✅ FiberNOC Master Controller initialized — Leyte Province Online'), 200);
+setTimeout(() => addAlert('info', '📡 524,381 subscribers loaded across 38 municipalities'), 800);
+setTimeout(() => addAlert('info', '🌐 All fiber nodes online — System nominal'), 1400);
+</script>
+</body>
+</html>
